@@ -107,5 +107,32 @@ export const holidayApi = {
   getAllHolidays: (year) => api.get('/holiday/all', { params: { year } })
 }
 
+// 偏好方案API
+export const preferencesApi = {
+  // 获取所有偏好方案
+  getAll: () => api.get('/preferences'),
+
+  // 获取默认偏好方案
+  getDefault: () => api.get('/preferences/default'),
+
+  // 获取单个偏好方案
+  getById: (id) => api.get(`/preferences/${id}`),
+
+  // 创建偏好方案
+  create: (data) => api.post('/preferences', data),
+
+  // 更新偏好方案
+  update: (id, data) => api.put(`/preferences/${id}`, data),
+
+  // 删除偏好方案
+  delete: (id) => api.delete(`/preferences/${id}`),
+
+  // 设置默认偏好方案
+  setDefault: (id) => api.patch(`/preferences/${id}/default`),
+
+  // 复制偏好方案
+  copy: (id, newName) => api.post(`/preferences/${id}/copy`, { newName })
+}
+
 
 export default api

@@ -8,6 +8,7 @@ const personnelRoutes = require('./routes/personnel');
 const shiftRoutes = require('./routes/shift');
 const aiRoutes = require('./routes/ai-async');
 const holidayRoutes = require('./routes/holiday');
+const preferencesRoutes = require('./routes/preferences');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -36,6 +37,7 @@ app.use('/api/personnel', personnelRoutes);
 app.use('/api/shift', shiftRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/holiday', holidayRoutes);
+app.use('/api/preferences', preferencesRoutes);
 
 // 根路由
 app.get('/', (req, res) => {

@@ -148,7 +148,6 @@
                     刷新状态
                   </el-button>
                   <el-button
-                    v-if="currentTask.status === 'completed' || currentTask.status === 'failed'"
                     size="small"
                     @click="currentTask = null"
                   >
@@ -161,7 +160,7 @@
             <div class="task-info">
               <div class="task-meta">
                 <div class="meta-item">
-                  <strong>任务ID:</strong> {{ currentTask.id }}
+                  <strong>任务ID:</strong> {{ currentTask.task_id || currentTask.id }}
                 </div>
                 <div class="meta-item">
                   <strong>状态:</strong>
@@ -173,7 +172,7 @@
                   </el-tag>
                 </div>
                 <div class="meta-item">
-                  <strong>创建时间:</strong> {{ formatTime(currentTask.created_at) }}
+                  <strong>创建时间:</strong> {{ formatTime(currentTask.created_at || currentTask.timestamp) }}
                 </div>
                 <div class="meta-item" v-if="currentTask.started_at">
                   <strong>开始时间:</strong> {{ formatTime(currentTask.started_at) }}
@@ -302,13 +301,13 @@
             />
 
             <div class="preferences-actions">
-              <el-button type="primary" @click="savePreferences">
+              <el-button type="primary" @click="showPreferenceDialog = true">
                 <el-icon><Document /></el-icon>
-                保存偏好
+                保存方案
               </el-button>
-              <el-button @click="loadPreferences">
-                <el-icon><RefreshLeft /></el-icon>
-                加载偏好
+              <el-button @click="showLoadPreferenceDialog = true">
+                <el-icon><FolderOpened /></el-icon>
+                加载方案
               </el-button>
               <el-button @click="clearPreferences">
                 <el-icon><Delete /></el-icon>
@@ -337,6 +336,112 @@
         <template #footer>
           <el-button @click="saveConfigDialog = false">取消</el-button>
           <el-button type="primary" @click="saveCurrentConfig">保存</el-button>
+        </template>
+      </el-dialog>
+
+      <!-- 保存偏好方案对话框 -->
+      <el-dialog
+        v-model="showPreferenceDialog"
+        title="保存偏好方案"
+        width="500px"
+      >
+        <el-form label-width="100px">
+          <el-form-item label="方案名称">
+            <el-input v-model="preferenceForm.name" placeholder="请输入方案名称" />
+          </el-form-item>
+          <el-form-item label="方案描述">
+            <el-input
+              v-model="preferenceForm.description"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入方案描述（可选）"
+            />
+          </el-form-item>
+          <el-form-item label="设为默认">
+            <el-switch v-model="preferenceForm.is_default" />
+            <div class="help-text">设置为默认方案后，下次进入系统时会自动加载</div>
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="showPreferenceDialog = false">取消</el-button>
+          <el-button type="primary" @click="confirmSavePreference">保存</el-button>
+        </template>
+      </el-dialog>
+
+      <!-- 加载偏好方案对话框 -->
+      <el-dialog
+        v-model="showLoadPreferenceDialog"
+        title="加载偏好方案"
+        width="800px"
+      >
+        <div class="load-preferences-content">
+          <div class="preferences-header">
+            <span>已保存的偏好方案</span>
+            <el-button size="small" @click="loadBasicData" :loading="!preferencesList.length">
+              <el-icon><Refresh /></el-icon>
+              刷新
+            </el-button>
+          </div>
+
+          <div v-if="preferencesList.length > 0" class="preferences-grid">
+            <div
+              v-for="pref in preferencesList"
+              :key="pref.id"
+              class="preference-item"
+              :class="{
+                'is-default': pref.is_default,
+                'is-selected': selectedPreference?.id === pref.id
+              }"
+              @click="loadPreferenceFromDialog(pref)"
+            >
+              <div class="preference-header">
+                <div class="preference-title">
+                  <span class="preference-name">{{ pref.name }}</span>
+                  <el-tag v-if="pref.is_default" size="small" type="warning">默认</el-tag>
+                </div>
+                <div class="preference-actions">
+                  <el-button
+                    size="small"
+                    type="warning"
+                    @click.stop="setDefaultPreference(pref.id)"
+                    title="设为默认"
+                    v-if="!pref.is_default"
+                  >
+                    <el-icon><Star /></el-icon>
+                  </el-button>
+                  <el-button
+                    size="small"
+                    @click.stop="copyPreference(pref.id)"
+                    title="复制方案"
+                  >
+                    <el-icon><CopyDocument /></el-icon>
+                  </el-button>
+                  <el-button
+                    size="small"
+                    type="danger"
+                    @click.stop="deletePreference(pref.id)"
+                    title="删除方案"
+                  >
+                    <el-icon><Delete /></el-icon>
+                  </el-button>
+                </div>
+              </div>
+              <div class="preference-info">
+                <p class="preference-desc" v-if="pref.description">{{ pref.description }}</p>
+                <div class="preference-meta">
+                  <span class="meta-item">班次配置: {{ pref.shift_configs?.length || 0 }}个</span>
+                  <span class="meta-item">更新时间: {{ moment(pref.updated_at).format('MM-DD HH:mm') }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="empty-preferences">
+            <el-empty description="暂无保存的偏好方案" />
+          </div>
+        </div>
+        <template #footer>
+          <el-button @click="showLoadPreferenceDialog = false">关闭</el-button>
         </template>
       </el-dialog>
 
@@ -374,13 +479,13 @@
     </div>
 </template>
 
-<script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+<script setup name="AIScheduling">
+import { ref, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
-import { MagicStick, Document, RefreshLeft, Delete, Files, Refresh } from '@element-plus/icons-vue'
+import { MagicStick, Document, RefreshLeft, Delete, Files, Refresh, Download, Star, CopyDocument, FolderOpened } from '@element-plus/icons-vue'
 import moment from 'moment'
-import { aiApi, personnelApi, shiftApi } from '@/utils/api'
+import { aiApi, personnelApi, shiftApi, preferencesApi } from '@/utils/api'
 
 const router = useRouter()
 
@@ -396,27 +501,45 @@ const currentTask = ref(null)  // 当前异步任务
 const checkingTask = ref(false)  // 检查任务状态
 const taskStatusInterval = ref(null)  // 任务状态轮询定时器
 
+// 任务状态持久化key
+const TASK_STORAGE_KEY = 'ai_scheduling_current_task'
+const preferencesList = ref([])  // 保存的偏好方案列表
+const selectedPreference = ref(null)  // 当前选中的偏好方案
+
 const configForm = ref({
   month: new Date(),
   shifts: [],
   preferences: ''
 })
 
+const showPreferenceDialog = ref(false)
+const showLoadPreferenceDialog = ref(false)
+const preferenceForm = ref({
+  name: '',
+  description: '',
+  is_default: false
+})
+
 const loadBasicData = async () => {
   try {
-    const [personnel, shifts] = await Promise.all([
+    const [personnel, shifts, preferences] = await Promise.all([
       personnelApi.getAll(),
-      shiftApi.getAll()
+      shiftApi.getAll(),
+      preferencesApi.getAll()
     ])
 
     personnelList.value = personnel
     shiftList.value = shifts
+    preferencesList.value = preferences
 
     // 初始化班次配置
     configForm.value.shifts = shifts.map(shift => ({
       shift_id: shift.id,
       daily_count: 1
     }))
+
+    // 自动加载默认偏好方案
+    await loadDefaultPreferences()
   } catch (error) {
     ElMessage.error('加载数据失败')
   }
@@ -465,8 +588,14 @@ const generateRosterAsync = async () => {
       shift_configs: configForm.value.shifts
     })
 
-    // 设置当前任务
-    currentTask.value = response
+    // 设置当前任务，确保有时间戳和正确的ID字段
+    const taskWithTimestamp = {
+      ...response,
+      id: response.task_id, // 确保id字段存在
+      timestamp: Date.now() // 添加本地时间戳
+    }
+    currentTask.value = taskWithTimestamp
+    saveTaskStatus(taskWithTimestamp)
     ElMessage.success('排班任务已提交，正在后台处理...')
 
     // 开始轮询任务状态
@@ -494,14 +623,96 @@ const startTaskPolling = (taskId) => {
     clearInterval(taskStatusInterval.value)
   }
 
-  // 立即检查一次
-  checkTaskStatus()
-
-  // 设置定时器，每5秒检查一次任务状态
-  taskStatusInterval.value = setInterval(() => {
+  // 延迟2秒后开始检查，给后端足够时间初始化任务
+  setTimeout(() => {
     checkTaskStatus()
-  }, 5000)
+
+    // 设置定时器，每5秒检查一次任务状态
+    taskStatusInterval.value = setInterval(() => {
+      checkTaskStatus()
+    }, 5000)
+  }, 2000)
 }
+
+// 保存任务状态到localStorage
+const saveTaskStatus = (task) => {
+  try {
+    localStorage.setItem(TASK_STORAGE_KEY, JSON.stringify({
+      task,
+      timestamp: Date.now()
+    }))
+  } catch (error) {
+    console.error('保存任务状态失败:', error)
+  }
+}
+
+// 恢复任务状态
+const restoreTaskStatus = () => {
+  try {
+    const saved = localStorage.getItem(TASK_STORAGE_KEY)
+    if (saved) {
+      const { task, timestamp } = JSON.parse(saved)
+
+      // 检查任务是否过期（24小时）
+      const now = Date.now()
+      const expired = now - timestamp > 24 * 60 * 60 * 1000
+
+      if (!expired && task && task.id) {
+        currentTask.value = task
+
+        // 如果任务还在运行中，重新开始轮询
+        if (task.status === 'running' || task.status === 'pending') {
+          startTaskPolling(task.id)
+        }
+
+        console.log('已恢复任务状态:', task)
+      } else {
+        // 清除过期的任务状态
+        clearLocalStorageOnly()
+      }
+    }
+  } catch (error) {
+    console.error('恢复任务状态失败:', error)
+    clearLocalStorageOnly()
+  }
+}
+
+// 清除任务状态
+const clearTaskStatus = () => {
+  currentTask.value = null
+  if (taskStatusInterval.value) {
+    clearInterval(taskStatusInterval.value)
+    taskStatusInterval.value = null
+  }
+  try {
+    localStorage.removeItem(TASK_STORAGE_KEY)
+  } catch (error) {
+    console.error('清除任务状态失败:', error)
+  }
+}
+
+// 仅清除localStorage，不清除当前显示的任务状态
+const clearLocalStorageOnly = () => {
+  try {
+    localStorage.removeItem(TASK_STORAGE_KEY)
+  } catch (error) {
+    console.error('清除localStorage失败:', error)
+  }
+}
+
+// 为新任务清除状态（清除localStorage和定时器，但保持界面响应）
+const clearTaskStateForNewTask = () => {
+  if (taskStatusInterval.value) {
+    clearInterval(taskStatusInterval.value)
+    taskStatusInterval.value = null
+  }
+  try {
+    localStorage.removeItem(TASK_STORAGE_KEY)
+  } catch (error) {
+    console.error('清除任务状态失败:', error)
+  }
+}
+
 
 const checkTaskStatus = async () => {
   if (!currentTask.value) return
@@ -513,22 +724,47 @@ const checkTaskStatus = async () => {
     // 更新当前任务状态
     currentTask.value = response
 
-    // 如果任务完成或失败，停止轮询
+    // 保存更新后的任务状态
+    saveTaskStatus(response)
+
+    // 如果任务完成或失败，停止轮询，但不自动关闭状态栏
     if (response.status === 'completed' || response.status === 'failed') {
       if (taskStatusInterval.value) {
         clearInterval(taskStatusInterval.value)
         taskStatusInterval.value = null
       }
 
-      // 显示完成消息
+      // 显示完成消息，但不影响状态栏显示
       if (response.status === 'completed') {
         ElMessage.success('排班任务已完成！')
+        // 自动加载排班数据
+        loadCurrentMonthRoster()
       } else {
         ElMessage.error('排班任务失败')
       }
     }
   } catch (error) {
     console.error('检查任务状态失败:', error)
+
+    // 如果API调用失败，检查任务创建时间
+    const taskTime = currentTask.value.created_at ? new Date(currentTask.value.created_at).getTime() : currentTask.value.timestamp
+    const timeSinceCreation = Date.now() - taskTime
+
+    // 如果API调用失败，更新状态但让用户决定是否关闭
+    if (error.response?.status === 404) {
+      // 任务创建后10秒内给予宽容处理
+      if (timeSinceCreation < 10000) {
+        console.log('任务刚创建，可能还在初始化中...')
+        // 不更新状态，保持当前状态
+        return
+      } else {
+        // 超过10秒还不存在，才认为任务真的丢失了
+        if (currentTask.value) {
+          currentTask.value.status = 'failed'
+          currentTask.value.error = '任务不存在，可能已过期被清理'
+        }
+      }
+    }
   } finally {
     checkingTask.value = false
   }
@@ -577,7 +813,7 @@ const saveAsyncResult = async () => {
       showClose: true
     })
 
-    currentTask.value = null
+    clearTaskStatus()
 
     // 跳转到日历页面查看排班结果
     setTimeout(() => {
@@ -769,23 +1005,130 @@ const saveCurrentConfig = () => {
   ElMessage.success('配置保存成功')
 }
 
-const savePreferences = () => {
-  if (!configForm.value.preferences) {
-    ElMessage.warning('请先输入排班偏好')
-    return
-  }
 
-  localStorage.setItem('rosterPreferences', configForm.value.preferences)
-  ElMessage.success('排班偏好已保存')
+const confirmSavePreference = async () => {
+  try {
+    if (!preferenceForm.value.name) {
+      ElMessage.warning('请输入方案名称')
+      return
+    }
+
+    console.log('正在保存偏好方案...', {
+      name: preferenceForm.value.name,
+      preferences: configForm.value.preferences,
+      shift_configs: configForm.value.shifts,
+      description: preferenceForm.value.description,
+      is_default: preferenceForm.value.is_default
+    })
+
+    const response = await preferencesApi.create({
+      name: preferenceForm.value.name,
+      preferences: configForm.value.preferences,
+      shift_configs: configForm.value.shifts,
+      description: preferenceForm.value.description,
+      is_default: preferenceForm.value.is_default
+    })
+
+    console.log('保存成功，响应:', response)
+
+    // 重新加载偏好方案列表
+    const preferences = await preferencesApi.getAll()
+    preferencesList.value = preferences
+
+    showPreferenceDialog.value = false
+    preferenceForm.value = { name: '', description: '', is_default: false }
+    ElMessage.success('偏好方案已保存到数据库')
+  } catch (error) {
+    console.error('保存失败，详细错误:', error)
+    console.error('错误响应:', error.response)
+    ElMessage.error('保存失败：' + (error.response?.data?.error || error.message))
+  }
 }
 
-const loadPreferences = () => {
-  const savedPreferences = localStorage.getItem('rosterPreferences')
-  if (savedPreferences) {
-    configForm.value.preferences = savedPreferences
-    ElMessage.success('排班偏好已加载')
-  } else {
-    ElMessage.info('未找到保存的排班偏好')
+
+const loadPreferenceFromDatabase = async (preference) => {
+  try {
+    configForm.value.preferences = preference.preferences
+    configForm.value.shifts = preference.shift_configs
+    selectedPreference.value = preference
+    ElMessage.success(`已加载偏好方案：${preference.name}`)
+  } catch (error) {
+    ElMessage.error('加载失败：' + (error.response?.data?.error || error.message))
+  }
+}
+
+const loadDefaultPreferences = async () => {
+  try {
+    const defaultPreference = preferencesList.value.find(p => p.is_default)
+    if (defaultPreference) {
+      await loadPreferenceFromDatabase(defaultPreference)
+    }
+  } catch (error) {
+    console.error('加载默认偏好失败:', error)
+  }
+}
+
+const setDefaultPreference = async (id) => {
+  try {
+    await preferencesApi.setDefault(id)
+    const preferences = await preferencesApi.getAll()
+    preferencesList.value = preferences
+    ElMessage.success('默认偏好方案设置成功')
+  } catch (error) {
+    ElMessage.error('设置失败：' + (error.response?.data?.error || error.message))
+  }
+}
+
+const deletePreference = async (id) => {
+  try {
+    await ElMessageBox.confirm('确定要删除这个偏好方案吗？', '确认', {
+      type: 'warning'
+    })
+
+    await preferencesApi.delete(id)
+    const preferences = await preferencesApi.getAll()
+    preferencesList.value = preferences
+    ElMessage.success('删除成功')
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除失败：' + (error.response?.data?.error || error.message))
+    }
+  }
+}
+
+const copyPreference = async (id) => {
+  try {
+    const { value: newName } = await ElMessageBox.prompt('请输入新方案的名称', '复制偏好方案', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputPlaceholder: '请输入方案名称'
+    })
+
+    if (!newName) {
+      ElMessage.warning('请输入方案名称')
+      return
+    }
+
+    await preferencesApi.copy(id, newName)
+    const preferences = await preferencesApi.getAll()
+    preferencesList.value = preferences
+    ElMessage.success('复制成功')
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('复制失败：' + (error.response?.data?.error || error.message))
+    }
+  }
+}
+
+const loadPreferenceFromDialog = async (preference) => {
+  try {
+    configForm.value.preferences = preference.preferences
+    configForm.value.shifts = preference.shift_configs
+    selectedPreference.value = preference
+    showLoadPreferenceDialog.value = false
+    ElMessage.success(`已加载偏好方案：${preference.name}`)
+  } catch (error) {
+    ElMessage.error('加载失败：' + (error.response?.data?.error || error.message))
   }
 }
 
@@ -794,7 +1137,6 @@ const clearPreferences = () => {
     type: 'warning'
   }).then(() => {
     configForm.value.preferences = ''
-    localStorage.removeItem('rosterPreferences')
     ElMessage.success('排班偏好已清空')
   }).catch(() => {
     // 用户取消
@@ -951,14 +1293,67 @@ const applyTemplate = (templateType) => {
   ElMessage.success(`已应用${templateType === 'balanced' ? '均衡排班' : templateType === 'senior' ? '资深优先' : templateType === 'rotation' ? '轮班制' : '灵活配置'}模板`)
 }
 
+// 加载当前月份的排班数据
+const loadCurrentMonthRoster = async () => {
+  try {
+    if (!configForm.value.month) return
+
+    const year = moment(configForm.value.month).year()
+    const month = moment(configForm.value.month).month() + 1
+
+    const roster = await shiftApi.getMonthRoster(year, month)
+    hasCurrentRoster.value = roster.length > 0
+
+    // 如果有排班数据，重新加载AI结果
+    if (roster.length > 0) {
+      // 生成AI结果统计
+      const personnelCounts = {}
+      let totalAssignments = 0
+
+      roster.forEach(item => {
+        const personnelId = item.personnel_id
+        personnelCounts[personnelId] = (personnelCounts[personnelId] || 0) + 1
+        totalAssignments++
+      })
+
+      aiResult.value = {
+        total_days: new Date(year, month, 0).getDate(),
+        total_assignments: totalAssignments,
+        unique_personnel: Object.keys(personnelCounts).length,
+        personnel_distribution: personnelCounts
+      }
+    }
+  } catch (error) {
+    console.error('加载当前月排班数据失败:', error)
+  }
+}
+
 onMounted(() => {
   loadBasicData()
-  // 自动加载保存的偏好
-  loadPreferences()
+  // 恢复之前的任务状态
+  restoreTaskStatus()
 })
 
 onUnmounted(() => {
-  // 清理任务轮询定时器
+  // 不再清理任务状态，让它持续显示
+  // 只清理定时器，不清除任务数据
+  if (taskStatusInterval.value) {
+    clearInterval(taskStatusInterval.value)
+    taskStatusInterval.value = null
+  }
+})
+
+// 组件被激活时（从缓存中恢复）
+onActivated(() => {
+  // 恢复任务状态检查
+  if (currentTask.value && currentTask.value.status === 'running') {
+    startTaskStatusCheck()
+  }
+})
+
+// 组件被缓存时
+onDeactivated(() => {
+  // 暂停定时器，但不清除任务数据
   if (taskStatusInterval.value) {
     clearInterval(taskStatusInterval.value)
     taskStatusInterval.value = null
@@ -1383,5 +1778,136 @@ onUnmounted(() => {
   padding: 15px;
   border-radius: 8px;
   border: 1px solid #b3d8ff;
+}
+
+.saved-preferences-section {
+  margin-top: 20px;
+  padding: 20px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.section-header h4 {
+  margin: 0;
+  color: #303133;
+  font-size: 16px;
+}
+
+.preferences-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 15px;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.preference-item {
+  background: white;
+  border: 2px solid #e9ecef;
+  border-radius: 8px;
+  padding: 15px;
+  transition: all 0.3s ease;
+}
+
+.preference-item:hover {
+  border-color: #409eff;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.1);
+}
+
+.preference-item.is-default {
+  border-color: #e6a23c;
+  background: #fdf6ec;
+}
+
+.preference-item.is-selected {
+  border-color: #67c23a;
+  background: #f0f9ff;
+}
+
+.preference-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.preference-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.preference-name {
+  font-weight: bold;
+  color: #303133;
+  font-size: 14px;
+}
+
+.preference-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.preference-actions .el-button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.preference-info {
+  font-size: 12px;
+}
+
+.preference-desc {
+  margin: 0 0 8px 0;
+  color: #666;
+  line-height: 1.4;
+}
+
+.preference-meta {
+  display: flex;
+  justify-content: space-between;
+  color: #909399;
+}
+
+.meta-item {
+  font-size: 11px;
+}
+
+.empty-preferences {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.help-text {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.load-preferences-content {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.preferences-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.preferences-header span {
+  font-weight: bold;
+  color: #303133;
 }
 </style>

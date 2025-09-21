@@ -41,7 +41,12 @@
         </el-header>
 
         <el-main>
-          <router-view />
+          <router-view v-slot="{ Component, route }">
+            <keep-alive v-if="route.path === '/ai-scheduling'">
+              <component :is="Component" />
+            </keep-alive>
+            <component v-else :is="Component" />
+          </router-view>
         </el-main>
       </el-container>
     </el-container>

@@ -144,6 +144,21 @@ class Database {
       )
     `);
 
+    // 创建排班偏好方案表
+    this.db.run(`
+      CREATE TABLE IF NOT EXISTS roster_preferences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        preferences TEXT NOT NULL,
+        shift_configs TEXT NOT NULL,
+        is_default BOOLEAN DEFAULT 0,
+        description TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(name)
+      )
+    `);
+
     // 插入默认班次数据（延迟执行以确保表已创建）
     setTimeout(() => {
       this.ensureDefaultShifts();
