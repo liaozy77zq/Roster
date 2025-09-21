@@ -1,0 +1,98 @@
+版本回滚指南 - v1.5.0 (稳定版本)
+========================================
+
+创建时间: 2025-09-20 20:01
+系统状态: AI深度思考模式调试完成，运行稳定
+
+## 核心特征
+✅ AI深度思考模式正常工作
+✅ AI调试界面可以正常访问和显示
+✅ 系统提示词完整显示
+✅ AI思考过程(reasoning_content)完整展示
+✅ 路由跳转问题已修复
+✅ 图标导入问题已解决
+
+## 关键文件配置要点
+
+### 1. server/controllers/ai.js
+- 使用GLM-4.5模型
+- 启用深度思考: thinking: { type: 'enabled' }
+- max_tokens: 4096 (如需完整输出可增至12288)
+- 实现4种JSON解析策略
+- 包含完整的重试机制
+
+### 2. client/src/views/AIDebug.vue
+- 图标导入: 只导入存在的图标 { Refresh, View, Delete }
+- 显示提示词长度和生成时间
+- 显示AI思考过程和响应元信息
+- 增强的错误处理和日志记录
+
+### 3. client/src/utils/api.js
+- AI API超时: 300000ms (5分钟)
+- 普通API超时: 180000ms (3分钟)
+
+### 4. client/vite.config.js
+- 代理超时: 300000ms
+- 目标地址: http://localhost:3002
+
+## 服务端口
+- 前端: http://localhost:5173
+- 后端: http://localhost:3002
+
+## 已解决的问题
+1. timeout超时错误 → 增加各层超时配置
+2. JSON解析错误 → 实现4种解析策略
+3. forEach/map错误 → 增强数据格式兼容性
+4. 图标导入错误 → 移除不存在的图标
+5. 路由跳转失败 → 修复编译错误
+
+## 如果需要回滚到此版本
+
+### 步骤1: 检查关键文件
+确保以下文件与此版本一致:
+- server/controllers/ai.js
+- client/src/views/AIDebug.vue
+- client/src/views/AIScheduling.vue
+- client/src/utils/api.js
+- client/vite.config.js
+
+### 步骤2: 验证配置
+- 确认.env文件中的ZHIPUAI_API_KEY
+- 确认服务端口配置
+- 检查数据库状态
+
+### 步骤3: 测试功能
+- 启动服务: npm run dev
+- 访问AI调试界面
+- 测试AI排班功能
+- 验证数据显示
+
+## 避免的问题
+- 不要导入不存在的Element Plus图标 (如Brain, Document)
+- 不要减少超时配置 (AI深度思考需要更长时间)
+- 不要移除JSON解析策略 (深度思考返回格式不同)
+
+## 后续优化建议
+1. Token管理: 平衡思考过程和JSON输出的token分配
+2. 性能监控: 关注AI响应时间和成功率
+3. 日志管理: 定期清理调试日志避免数据库过大
+
+## 快速验证命令
+```bash
+# 启动服务
+npm run dev
+
+# 测试AI调试API
+curl http://localhost:3002/api/ai/debug-logs
+
+# 检查前端服务
+curl http://localhost:5173
+```
+
+## 当前已知限制
+- AI思考过程过长可能截断JSON输出
+- 农历信息获取失败(不影响核心功能)
+- 数据库中包含测试调试日志
+
+---
+这是系统的一个稳定版本，记录了所有关键配置和解决方案。
