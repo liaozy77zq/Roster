@@ -100,6 +100,7 @@ const calendarOptions = computed(() => {
     plugins: [dayGridPlugin, interactionPlugin],
     initialView: 'dayGridMonth',
     locale: 'zh-cn',
+    firstDay: 1, // 设置周一为一周的第一天 (0=周日, 1=周一, ..., 6=周六)
     headerToolbar: {
       left: 'prev,next today',
       center: 'title',
@@ -546,6 +547,42 @@ const saveAsImage = async () => {
       .fc-daygrid-day-events { margin-top: 6px !important; min-height: 40px !important; }
       .fc-daygrid-event { margin: 4px 8px !important; }
       .fc-daygrid-event-harness { margin: 0 8px !important; }
+
+      /* 周末样式 */
+      .fc-day-sat .fc-daygrid-day-number,
+      .fc-day-sun .fc-daygrid-day-number {
+        color: #e65100 !important;
+        font-weight: bold !important;
+      }
+
+      .fc-col-header-cell.fc-day-sat .fc-col-header-cell-cushion,
+      .fc-col-header-cell.fc-day-sun .fc-col-header-cell-cushion {
+        color: #e65100 !important;
+        font-weight: bold !important;
+      }
+
+      /* 周末的农历文本样式 */
+      .fc-day-sat .lunar-text.lunar-only,
+      .fc-day-sun .lunar-text.lunar-only {
+        color: #e65100 !important;
+        font-weight: bold !important;
+      }
+
+      /* 节假日文本样式 */
+      .lunar-text.holiday-text {
+        color: #e74c3c !important;
+        font-weight: bold !important;
+      }
+
+      .lunar-text.special-text {
+        color: #3498db !important;
+        font-weight: bold !important;
+      }
+
+      .lunar-text.festival-text {
+        color: #f39c12 !important;
+        font-weight: bold !important;
+      }
     `
     calendarClone.appendChild(style)
 
