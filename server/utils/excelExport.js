@@ -60,16 +60,15 @@ class ExcelExport {
       let rowCount = 0;
       roster.forEach(item => {
         const rowData = [
-          item.department || '无',
-          item.date,
-          item.position || '无',  // 值班级别使用人员岗位
+          '广州总部',        // 所属基地：固定为"广州总部"
+          item.date.replace(/-/g, '/'),  // 将日期格式从 YYYY-MM-DD 改为 YYYY/MM/DD
+          '乘务部值班',     // 值班级别：固定为"乘务部值班"
           item.employee_id || '无',
           item.name,
           item.contact_phone || '无'
         ];
         worksheet.addRow(rowData);
         rowCount++;
-        console.log(`第${rowCount}行数据:`, rowData);
       });
 
       // 如果没有排班数据，添加一行提示
